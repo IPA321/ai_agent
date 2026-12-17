@@ -1,0 +1,11 @@
+node.exe
+package/
+*.tgz
+account.dat
+config.toml
+models_local.json
+window.json
+test-window.json
+gui-chats/
+gui-test-chats/
+*.sqlite*
