@@ -27,8 +27,8 @@
 PowerShell에서 실행합니다.
 
 ```powershell
-git clone https://github.com/<계정>/codex77-desktop
-cd codex77-desktop
+git clone https://github.com/IPA321/ai_agent
+cd ai_agent
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
