@@ -44,7 +44,6 @@ try {
   if (-not (Test-Path $config)) {
     $catalogPath = $catalog -replace '\\', '/'
     $toml = @"
-model_context_window = 131072
 model = "template"
 model_provider = "llm77"
 model_catalog_json = "$catalogPath"

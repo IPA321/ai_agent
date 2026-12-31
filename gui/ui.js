@@ -10,6 +10,19 @@ webMode.onchange=()=>{localStorage.setItem('webMode',webMode.value);refresh()};
 level.value=localStorage.getItem('thinkingLevel')||'medium';
 if(!level.value)level.value='medium';
 level.onchange=()=>localStorage.setItem('thinkingLevel',level.value);
+const perm=$('#perm'),permOf=()=>JSON.parse(localStorage.getItem('perm')||'{}');
+let dirNow='',permKey='';
+// 고른 권한은 프로젝트 폴더마다 기억한다. 자유는 고를 때 한 번 확인한다.
+perm.onchange=()=>{
+ if(perm.value==='free'&&!confirm('자유 권한은 묻지 않고 모든 명령을 실행합니다.\n프로젝트 밖의 파일을 지우거나, 이 PC에 저장된 로그인 정보를 쓰거나, 인터넷으로 보낼 수도 있습니다.\n\n이 프로젝트에서 자유 권한을 쓸까요?'))perm.value=permOf()[dirNow]||'safe';
+ localStorage.setItem('perm',JSON.stringify({...permOf(),[dirNow]:perm.value}))
+};
+let askId=null;
+function showAsk(a){
+ const box=$('#ask');if((a?.id||null)===askId)return;askId=a?.id||null;box.hidden=!a;if(!a)return;
+ $('#ask b').textContent='허락이 필요합니다 · '+a.title;$('#ask pre').textContent=a.detail.replace('[Console]::OutputEncoding=[Text.Encoding]::UTF8; ','')
+}
+for(const b of document.querySelectorAll('#ask button'))b.onclick=()=>api('approve',{ask:askId,ok:!!b.dataset.ok,every:!!b.dataset.every}).then(()=>refresh()).catch(e=>notice(e.message));
 let labels={},changing=false;
 // ── 대화 목록: 최근순 · 폴더별 · 그룹별 (그룹은 오른쪽 클릭 또는 끌어다 놓기로 정한다) ──
 let navList=[],navMode=localStorage.getItem('navMode')||'recent';
@@ -66,6 +79,7 @@ async function mcp(){
 $('#mcp').onclick=()=>{dialog.showModal();mcp()};
 $('#reload').onclick=mcp;$('#close').onclick=()=>dialog.close();
 $('#config').onclick=()=>api('config').catch(e=>$('#servers').textContent=e.message);
+$('#rules').onclick=()=>api('rules').catch(e=>$('#servers').textContent=e.message);
 if(innerWidth<740)document.body.classList.add('fold');
 $('#menu').onclick=()=>document.body.classList.toggle('fold');
 function notice(s){$('#notice').textContent=s;$('#notice').hidden=!s}
@@ -268,7 +282,7 @@ function select(x,carry=false){
 }
 function controls(){
  const stop=busy===id&&!!id;send.textContent=stop?'■':'↑';send.title=stop?'작업 중지':'보내기';
- webMode.disabled=level.disabled=model.disabled=changing||pending||!!busy;
+ webMode.disabled=perm.disabled=level.disabled=model.disabled=changing||pending||!!busy;
  send.disabled=changing||pending||(!stop&&(!online||!!busy||(!input.value.trim()&&!media.length)));
  $('#new').disabled=$('#same').disabled=pending||changing;
  $('#pick').disabled=$('#folder').disabled=pending||changing||stop;mediaControls()
@@ -286,6 +300,8 @@ async function refresh(){
  const key=JSON.stringify([d.list,id,busy,q]);if(key!==sig){
  sig=key;navList=d.list;drawNav(q)}
  const near=!offset||nearBottom();project=!!s?.dir;
+ perm.hidden=!project;dirNow=s?.dir||'';const pk=id+dirNow;if(project&&pk!==permKey){permKey=pk;perm.value=permOf()[dirNow]||s.perm||'safe'}
+ showAsk(d.ask&&d.ask.chat===id?d.ask:null);
  $('#project').textContent=s?.title||'새 대화';
  $('#folder').textContent=project?'▱  '+s.dir.split('\\').pop():'＋ 폴더 연결';
  $('#folder').title=project?s.dir+' · 다른 프로젝트 열기':'현재 대화에 프로젝트 연결';
@@ -311,7 +327,7 @@ async function launch(path){
  const files=path==='send'?media:[],target=model.value;
  pending=true;notice('');controls();
  const prompt=input.value;
- try{let r=await api(path,{prompt:path==='send'?(prompt.trim()?prompt:'첨부 내용을 한국어로 설명해 주세요.'):'',media:files,model:target,level:level.value,webMode:webMode.value,project:path==='new'});
+ try{let r=await api(path,{prompt:path==='send'?(prompt.trim()?prompt:'첨부 내용을 한국어로 설명해 주세요.'):'',media:files,model:target,level:level.value,webMode:webMode.value,perm:project?perm.value:undefined,project:path==='new'});
  if(files.length){media=[];draftMedia.delete(id);thumbnails()}
  if(path==='send'){if(input.value===prompt)input.value='';input.style.height='';sessionStorage.removeItem('draft'+id);section.scrollTop=section.scrollHeight}
  if(r.id&&r.id!==id)select(r.id,path==='send'||(path==='pick'&&!project))

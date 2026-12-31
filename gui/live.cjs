@@ -20,7 +20,22 @@ function textOnly(body){
 const {budgetFor,applyBudget}=require('./budget.cjs');
 const compat=require('./compat.cjs');
 const meter=require('./usage.cjs');
-function live(vision=false,level='medium'){
+// guard(item) 이 있으면(물어보기 모드) 도구 호출을 CLI 에 넘기기 전에 허락을 기다린다. 거절된 호출은 바뀐 항목을 돌려준다.
+function gated(guard,out){
+ const swapped=new Map();let q=Promise.resolve();
+ async function one(t){
+  const lines=t.split('\n'),di=lines.findIndex(l=>l.startsWith('data:'));let e;
+  try{e=JSON.parse(lines[di].slice(5))}catch{return out(t)}
+  if(e.type==='response.output_item.done'&&/_call$/.test(e.item?.type||'')){
+   const r=await guard(e.item);if(r===e.item)return out(t);
+   swapped.set(e.item.call_id,r);e.item=r;
+  }else if(swapped.size&&e.response?.output)e.response.output=e.response.output.map(i=>swapped.get(i.call_id)||i);
+  else return out(t);
+  lines[di]='data: '+JSON.stringify(e);out(lines.join('\n'))
+ }
+ return {write(t){q=q.then(()=>one(t))},end(f){q.then(f,f)}}
+}
+function live(vision=false,level='medium',guard=null){
  const id=randomUUID();
  const view={id,step:0,budget:budgetFor(level),thinking:'',answer:'',stage:'대기 중'};
  let generation=0;
@@ -81,7 +96,7 @@ function live(vision=false,level='medium'){
     });
    }
    r.on('error',()=>res.destroy());
-   if(cctx&&h['content-type'].includes('event-stream')){const d2=new StringDecoder('utf8'),cs=compat.stream(cctx,t=>res.write(t));r.on('data',c=>cs.write(d2.write(c)));r.on('end',()=>{cs.write(d2.end());cs.end();res.end()})}
+   if(cctx&&h['content-type'].includes('event-stream')){const d2=new StringDecoder('utf8'),g2=guard?gated(guard,t=>res.write(t)):{write:t=>res.write(t),end:f=>f()},cs=compat.stream(cctx,t=>g2.write(t));r.on('data',c=>cs.write(d2.write(c)));r.on('end',()=>{cs.write(d2.end());cs.end();g2.end(()=>res.end())})}
    else r.pipe(res);
   });
   up.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end()});
